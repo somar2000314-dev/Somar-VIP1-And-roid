@@ -1,5 +1,5 @@
 
-name: Build Somar VIP APK
+name: Build Somar VIP Android
 
 on:
   workflow_dispatch:
@@ -12,30 +12,52 @@ permissions:
 
 jobs:
   build:
+    name: Build Somar VIP APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout Project
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
-      - name: Setup Gradle
+      - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: '8.9'
 
-      - name: Build APK
+      - name: Verify Android Project
+        run: |
+          echo "Checking Somar VIP project..."
+
+          test -f settings.gradle.kts || {
+            echo "ERROR: settings.gradle.kts is missing"
+            exit 1
+          }
+
+          test -f build.gradle.kts || {
+            echo "ERROR: build.gradle.kts is missing"
+            exit 1
+          }
+
+          test -f app/build.gradle.kts || {
+            echo "ERROR: app/build.gradle.kts is missing"
+            exit 1
+          }
+
+          echo "Project structure verified."
+
+      - name: Build Debug APK
         run: gradle --no-daemon assembleDebug
 
-      - name: Upload APK
+      - name: Upload Somar VIP APK
         uses: actions/upload-artifact@v4
         with:
-          name: Somar-VIP-debug-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Somar-VIP-APK
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
