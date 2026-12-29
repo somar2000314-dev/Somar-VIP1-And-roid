@@ -10,9 +10,9 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.*
-import com.google.android.gms.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.android.gms.mlkit.vision.codescanner.GmsBarcodeScanning
-import com.google.android.gms.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 
@@ -379,7 +379,7 @@ class MainActivity : Activity() {
         scanner.startScan()
             .addOnSuccessListener { barcode: Barcode ->
 
-                val code: String = barcode.getRawValue() ?: ""
+                val code: String = barcode.rawValue ?: ""
 
                 if (code.isBlank()) {
                     toast("رمز QR فارغ أو غير صالح")
