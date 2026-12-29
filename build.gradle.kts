@@ -1,4 +1,21 @@
+somar2000314-dev
+
+24 seconds ago
+
+4 lines (4 loc) · 142 Bytes
+
+Code
+
+Blame
+
 plugins {
-    id("com.android.application") version "8.7.3" apply false
-    id("org.jetbrains.kotlin.android") version "2.0.21" apply false
-}
+
+2
+
+"8.7.3
+
+id("com.android.application") version
+
+id("org.jetbrains.kotlin.android") version
+
+4
