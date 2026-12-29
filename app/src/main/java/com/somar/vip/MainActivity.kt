@@ -383,8 +383,8 @@ class MainActivity : Activity() {
 
             val directory = File(cacheDir, "somar_vip")
 
-            if (!directory.exists()) {
-                directory.mkdirs()
+            if (!directory.exists() && !directory.mkdirs()) {
+                throw IllegalStateException("تعذر إنشاء مجلد البطاقة")
             }
 
             val safeCode = code.replace(
@@ -404,6 +404,8 @@ class MainActivity : Activity() {
                     output
                 )
             }
+
+            bitmap.recycle()
 
             val uri: Uri = FileProvider.getUriForFile(
                 this,
@@ -592,6 +594,8 @@ class MainActivity : Activity() {
             RectF(108f, 293f, 432f, 617f),
             paint
         )
+
+        qrBitmap.recycle()
 
         paint.color = gold
         paint.textAlign = Paint.Align.CENTER
