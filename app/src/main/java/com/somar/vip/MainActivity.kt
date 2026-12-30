@@ -4,13 +4,7 @@ package com.somar.vip
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
-import android.graphics.Typeface
+import android.graphics.*
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
@@ -25,6 +19,9 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import java.io.File
 import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : Activity() {
 
@@ -32,9 +29,12 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private var query = ""
 
-    private val black = Color.rgb(16, 16, 18)
-    private val gold = Color.rgb(212, 175, 55)
+    private val black = Color.rgb(15, 15, 17)
+    private val panel = Color.rgb(34, 34, 37)
+    private val gold = Color.rgb(218, 175, 65)
+    private val lightGold = Color.rgb(255, 224, 145)
     private val cream = Color.rgb(248, 244, 230)
+    private val white = Color.WHITE
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,41 +45,44 @@ class MainActivity : Activity() {
     private fun showHome() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, 18, 16, 14)
+            setPadding(dp(16), dp(15), dp(16), dp(12))
             setBackgroundColor(black)
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
 
         root.addView(TextView(this).apply {
-            text = "SOMAR VIP\nنظام ولاء العملاء"
-            textSize = 24f
+            text = "♛ SOMAR VIP\nGENTS SALON"
+            textSize = 23f
+            typeface = Typeface.create("serif", Typeface.BOLD)
             setTextColor(gold)
             gravity = Gravity.CENTER
-            setPadding(4, 12, 4, 18)
+            setPadding(0, dp(10), 0, dp(18))
         })
 
-        val top = LinearLayout(this).apply {
+        val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
 
-        top.addView(btn("＋ إضافة عميل") {
-            addCustomer()
-        }, weight())
+        actions.addView(
+            btn("＋ إضافة عميل") { addCustomer() },
+            weight()
+        )
 
-        top.addView(btn("▦ مسح QR") {
-            scanQr()
-        }, weight())
+        actions.addView(
+            btn("▦ مسح QR") { scanQr() },
+            weight()
+        )
 
-        root.addView(top)
+        root.addView(actions)
 
         val search = EditText(this).apply {
             hint = "ابحث بالاسم أو الهاتف أو العضوية"
             setHintTextColor(Color.LTGRAY)
-            setTextColor(Color.WHITE)
-            textSize = 15f
+            setTextColor(white)
+            textSize = 14f
             setSingleLine()
-            setPadding(12, 6, 12, 6)
-            setBackgroundColor(Color.rgb(45, 45, 48))
+            setPadding(dp(12), 0, dp(12), 0)
+            setBackgroundColor(panel)
             setText(query)
         }
 
@@ -87,7 +90,7 @@ class MainActivity : Activity() {
             search,
             LinearLayout.LayoutParams(-1, dp(48)).apply {
                 topMargin = dp(12)
-                bottomMargin = dp(8)
+                bottomMargin = dp(10)
             }
         )
 
@@ -97,6 +100,7 @@ class MainActivity : Activity() {
 
         root.addView(
             ScrollView(this).apply {
+                isFillViewport = true
                 addView(list)
             },
             LinearLayout.LayoutParams(-1, 0, 1f)
@@ -111,9 +115,9 @@ class MainActivity : Activity() {
 
         fill(list, query)
 
-        root.addView(btn("⚙ إعدادات المكافآت") {
-            settings()
-        })
+        root.addView(
+            btn("⚙ إعدادات المكافآت") { settings() }
+        )
 
         setContentView(root)
     }
@@ -130,139 +134,345 @@ class MainActivity : Activity() {
         if (customers.isEmpty()) {
             list.addView(TextView(this).apply {
                 text = if (q.isBlank())
-                    "لا يوجد عملاء بعد. أضف أول عميل."
-                else
-                    "لا توجد نتائج."
+                    "لا يوجد عملاء بعد.\nأضف أول عميل للبدء."
+                else "لا توجد نتائج للبحث."
 
                 setTextColor(cream)
                 textSize = 16f
                 gravity = Gravity.CENTER
-                setPadding(8, 35, 8, 35)
+                setPadding(0, dp(35), 0, dp(35))
             })
         }
 
-        customers.forEach { c ->
+        customers.forEach { customer ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(12, 10, 12, 10)
-                setBackgroundColor(Color.rgb(38, 38, 41))
+                setPadding(dp(13), dp(12), dp(13), dp(12))
+                setBackgroundColor(panel)
             }
 
             card.addView(TextView(this).apply {
-                text = "${c.name}  •  ${c.phone}"
-                textSize = 17f
+                text = customer.name
+                textSize = 19f
+                typeface = Typeface.DEFAULT_BOLD
                 setTextColor(gold)
             })
 
             card.addView(TextView(this).apply {
-                text = "الأختام: ${c.stamps}/${db.threshold()}  |  ${c.code}"
-                textSize = 12f
+                text = customer.phone.ifBlank { "لا يوجد رقم هاتف" }
+                textSize = 13f
                 setTextColor(cream)
-                setPadding(0, 5, 0, 6)
+                setPadding(0, dp(3), 0, dp(5))
             })
 
-            val row = LinearLayout(this).apply {
+            card.addView(TextView(this).apply {
+                text = customer.code
+                textSize = 12f
+                setTextColor(lightGold)
+            })
+
+            card.addView(stampView(customer.stamps, db.threshold()))
+
+            val buttons = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
             }
 
-            row.addView(small("＋ ختم") {
-                db.addStamp(c.id)
-                showHome()
-            }, weight())
+            buttons.addView(
+                small("＋ ختم") {
+                    if (db.addStamp(customer.id) >= 0) {
+                        toast("تم تسجيل الزيارة وإضافة ختم")
+                    } else {
+                        toast("تعذر إضافة الختم")
+                    }
+                    showHome()
+                },
+                weight()
+            )
 
-            row.addView(small("البطاقة") {
-                showCard(c.id)
-            }, weight())
+            buttons.addView(
+                small("البطاقة") {
+                    showCard(customer.id)
+                },
+                weight()
+            )
 
-            row.addView(small("المزيد") {
-                customerMenu(c.id)
-            }, weight())
+            buttons.addView(
+                small("المزيد") {
+                    customerMenu(customer.id)
+                },
+                weight()
+            )
 
-            card.addView(row)
+            card.addView(buttons)
 
             list.addView(
                 card,
                 LinearLayout.LayoutParams(-1, -2).apply {
-                    bottomMargin = dp(8)
+                    bottomMargin = dp(10)
                 }
             )
         }
     }
 
+    // عرض الأختام الدائرية
+    private fun stampView(stamps: Int, threshold: Int): View {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(12), 0, dp(12))
+        }
+
+        container.addView(TextView(this).apply {
+            text = "أختام الولاء  $stamps / $threshold"
+            setTextColor(cream)
+            textSize = 13f
+            gravity = Gravity.CENTER
+        })
+
+        val circles = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(9), 0, dp(2))
+        }
+
+        val visibleCount = threshold.coerceIn(1, 20)
+
+        for (i in 0 until visibleCount) {
+            val filled = i < stamps
+
+            val circle = TextView(this).apply {
+                text = if (filled) "✓" else ""
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(black)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(if (filled) gold else Color.TRANSPARENT)
+                    setStroke(dp(1), gold)
+                }
+            }
+
+            circles.addView(
+                circle,
+                LinearLayout.LayoutParams(dp(25), dp(25)).apply {
+                    marginStart = dp(3)
+                    marginEnd = dp(3)
+                }
+            )
+        }
+
+        container.addView(circles)
+
+        if (threshold > 20) {
+            container.addView(TextView(this).apply {
+                text = "يتم عرض أول 20 ختمًا"
+                textSize = 10f
+                setTextColor(Color.LTGRAY)
+                gravity = Gravity.CENTER
+            })
+        }
+
+        return container
+    }
+
     private fun customerMenu(id: Long) {
         val c = db.customer(id) ?: return
 
+        val options = arrayOf(
+            "عرض بطاقة VIP",
+            "إضافة ختم",
+            "حذف ختم واحد",
+            "حذف جميع الأختام",
+            "سجل الزيارات والمكافآت",
+            "تعديل البيانات",
+            "استبدال المكافأة",
+            "حذف العميل"
+        )
+
         AlertDialog.Builder(this)
             .setTitle(c.name)
-            .setItems(
-                arrayOf(
-                    "عرض بطاقة VIP",
-                    "تعديل البيانات",
-                    "استبدال المكافأة",
-                    "حذف العميل"
-                )
-            ) { _, i ->
-                when (i) {
+            .setItems(options) { _, position ->
+                when (position) {
                     0 -> showCard(id)
-
-                    1 -> editCustomer(id)
-
-                    2 -> {
-                        val ok = db.redeem(id, db.threshold())
-
-                        toast(
-                            if (ok)
-                                "تم استبدال المكافأة."
-                            else
-                                "الأختام غير كافية."
-                        )
-
+                    1 -> {
+                        db.addStamp(id)
+                        toast("تمت إضافة ختم")
                         showHome()
                     }
-
-                    3 -> {
-                        AlertDialog.Builder(this)
-                            .setMessage("هل تريد حذف العميل؟")
-                            .setNegativeButton("إلغاء", null)
-                            .setPositiveButton("حذف") { _, _ ->
-                                db.deleteCustomer(id)
-                                showHome()
-                            }
-                            .show()
-                    }
+                    2 -> removeOneStamp(id)
+                    3 -> clearAllStamps(id)
+                    4 -> showHistory(id)
+                    5 -> editCustomer(id)
+                    6 -> redeemReward(id)
+                    7 -> confirmDeleteCustomer(id)
                 }
             }
+            .show()
+    }
+
+    private fun removeOneStamp(id: Long) {
+        AlertDialog.Builder(this)
+            .setTitle("حذف ختم")
+            .setMessage("هل تريد حذف ختم واحد من رصيد العميل؟")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حذف") { _, _ ->
+                if (db.removeStamp(id)) {
+                    toast("تم حذف ختم واحد")
+                } else {
+                    toast("لا توجد أختام لحذفها")
+                }
+                showHome()
+            }
+            .show()
+    }
+
+    private fun clearAllStamps(id: Long) {
+        AlertDialog.Builder(this)
+            .setTitle("تصفير الأختام")
+            .setMessage("هل أنت متأكد من حذف جميع أختام العميل؟")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("تأكيد الحذف") { _, _ ->
+                if (db.clearStamps(id)) {
+                    toast("تم حذف جميع الأختام")
+                } else {
+                    toast("لا توجد أختام لحذفها")
+                }
+                showHome()
+            }
+            .show()
+    }
+
+    private fun redeemReward(id: Long) {
+        AlertDialog.Builder(this)
+            .setTitle("استبدال المكافأة")
+            .setMessage("هل تريد استبدال الأختام بالمكافأة؟")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("استبدال") { _, _ ->
+                if (db.redeem(id, db.threshold())) {
+                    toast("تم استبدال المكافأة بنجاح")
+                } else {
+                    toast("الأختام غير كافية لاستبدال المكافأة")
+                }
+                showHome()
+            }
+            .show()
+    }
+
+    private fun confirmDeleteCustomer(id: Long) {
+        AlertDialog.Builder(this)
+            .setTitle("حذف العميل")
+            .setMessage("سيتم حذف العميل وسجل عملياته. هل أنت متأكد؟")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حذف") { _, _ ->
+                db.deleteCustomer(id)
+                showHome()
+                toast("تم حذف العميل")
+            }
+            .show()
+    }
+
+    // سجل الزيارات والمكافآت
+    private fun showHistory(id: Long) {
+        val c = db.customer(id) ?: return
+        val events = db.history(id)
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            setBackgroundColor(black)
+        }
+
+        if (events.isEmpty()) {
+            content.addView(TextView(this).apply {
+                text = "لا يوجد سجل عمليات لهذا العميل."
+                setTextColor(cream)
+                gravity = Gravity.CENTER
+                textSize = 15f
+                setPadding(0, dp(25), 0, dp(25))
+            })
+        } else {
+            events.forEach { event ->
+                val title = when (event.type) {
+                    "VISIT" -> "زيارة جديدة"
+                    "STAMP_REMOVED" -> "حذف ختم"
+                    "STAMPS_CLEARED" -> "تصفير الأختام"
+                    "REWARD_REDEEMED" -> "استبدال مكافأة"
+                    else -> event.type
+                }
+
+                val date = SimpleDateFormat(
+                    "yyyy/MM/dd  HH:mm",
+                    Locale.getDefault()
+                ).format(Date(event.createdAt))
+
+                content.addView(TextView(this).apply {
+                    text = "$title\n$date\n${event.note}\nتغيير الأختام: ${event.stampChange}"
+                    textSize = 13f
+                    setTextColor(cream)
+                    setPadding(dp(10), dp(10), dp(10), dp(10))
+                    setBackgroundColor(panel)
+                })
+
+                content.addView(View(this).apply {
+                    setBackgroundColor(black)
+                }, LinearLayout.LayoutParams(-1, dp(5)))
+            }
+        }
+
+        val scroll = ScrollView(this).apply {
+            addView(content)
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("سجل العميل: ${c.name}")
+            .setView(scroll)
+            .setPositiveButton("إغلاق", null)
             .show()
     }
 
     private fun addCustomer() {
         val name = EditText(this).apply {
             hint = "اسم العميل"
+            setTextColor(white)
         }
 
         val phone = EditText(this).apply {
             hint = "رقم الهاتف"
             inputType = InputType.TYPE_CLASS_PHONE
+            setTextColor(white)
         }
 
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("إضافة عميل")
             .setView(form(name, phone))
             .setNegativeButton("إلغاء", null)
-            .setPositiveButton("حفظ") { _, _ ->
-                if (name.text.isBlank()) {
-                    toast("أدخل اسم العميل")
-                } else {
-                    val id = db.addCustomer(
-                        name.text.toString().trim(),
-                        phone.text.toString().trim()
-                    )
+            .setPositiveButton("حفظ", null)
+            .create()
 
-                    showHome()
-                    showCard(id)
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener {
+                    val customerName = name.text.toString().trim()
+
+                    if (customerName.isBlank()) {
+                        name.error = "أدخل اسم العميل"
+                        return@setOnClickListener
+                    }
+
+                    try {
+                        val id = db.addCustomer(
+                            customerName,
+                            phone.text.toString().trim()
+                        )
+                        dialog.dismiss()
+                        showHome()
+                        showCard(id)
+                    } catch (e: Exception) {
+                        toast("تعذرت إضافة العميل")
+                    }
                 }
-            }
-            .show()
+        }
+
+        dialog.show()
     }
 
     private fun editCustomer(id: Long) {
@@ -271,58 +481,73 @@ class MainActivity : Activity() {
         val name = EditText(this).apply {
             hint = "اسم العميل"
             setText(c.name)
+            setTextColor(white)
         }
 
         val phone = EditText(this).apply {
             hint = "رقم الهاتف"
             setText(c.phone)
             inputType = InputType.TYPE_CLASS_PHONE
+            setTextColor(white)
         }
 
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("تعديل بيانات العميل")
             .setView(form(name, phone))
             .setNegativeButton("إلغاء", null)
-            .setPositiveButton("حفظ") { _, _ ->
-                if (name.text.isNotBlank()) {
+            .setPositiveButton("حفظ", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener {
+                    val customerName = name.text.toString().trim()
+
+                    if (customerName.isBlank()) {
+                        name.error = "أدخل اسم العميل"
+                        return@setOnClickListener
+                    }
+
                     db.updateCustomer(
                         id,
-                        name.text.toString().trim(),
+                        customerName,
                         phone.text.toString().trim()
                     )
-                } else {
-                    toast("أدخل اسم العميل")
-                }
 
-                showHome()
-            }
-            .show()
+                    dialog.dismiss()
+                    showHome()
+                    toast("تم تحديث البيانات")
+                }
+        }
+
+        dialog.show()
     }
 
-    // عرض بطاقة VIP
+    // بطاقة VIP
     private fun showCard(id: Long) {
         val c = db.customer(id) ?: return
 
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(18, 18, 18, 18)
+            setPadding(dp(15), dp(15), dp(15), dp(15))
             setBackgroundColor(black)
         }
 
         box.addView(TextView(this).apply {
-            text = "SOMAR GENTS SALON"
-            textSize = 17f
+            text = "♛ SOMAR GENTS SALON"
+            textSize = 19f
+            typeface = Typeface.create("serif", Typeface.BOLD)
             setTextColor(gold)
             gravity = Gravity.CENTER
         })
 
         box.addView(TextView(this).apply {
             text = "VIP"
-            textSize = 36f
+            textSize = 38f
             setTextColor(gold)
             gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 3)
+            setPadding(0, dp(8), 0, dp(5))
         })
 
         box.addView(TextView(this).apply {
@@ -333,52 +558,54 @@ class MainActivity : Activity() {
         })
 
         box.addView(TextView(this).apply {
-            text = "رقم العضوية: ${c.code}\nالأختام: ${c.stamps}/${db.threshold()}"
-            textSize = 14f
-            setTextColor(cream)
+            text = "رقم العضوية: ${c.code}"
+            textSize = 13f
+            setTextColor(lightGold)
             gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 10)
+            setPadding(0, dp(8), 0, dp(5))
         })
+
+        box.addView(stampView(c.stamps, db.threshold()))
 
         box.addView(
             ImageView(this).apply {
-                setImageBitmap(qr(c.code, 560))
-                setPadding(8, 8, 8, 8)
-                setBackgroundColor(Color.WHITE)
+                setImageBitmap(qr(c.code, 500))
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                setBackgroundColor(white)
             },
-            LinearLayout.LayoutParams(dp(190), dp(190))
+            LinearLayout.LayoutParams(dp(170), dp(170))
         )
 
         box.addView(btn("مشاركة بطاقة VIP بالصورة") {
-            shareVipCard(
-                c.name,
-                c.phone,
-                c.code,
-                c.stamps
-            )
+            shareVipCard(c.id)
         })
+
+        box.addView(btn("سجل الزيارات والمكافآت") {
+            showHistory(c.id)
+        })
+
+        val scroll = ScrollView(this).apply {
+            addView(box)
+        }
 
         AlertDialog.Builder(this)
             .setTitle("بطاقة VIP")
-            .setView(box)
+            .setView(scroll)
             .setPositiveButton("إغلاق", null)
             .show()
     }
 
-    // مشاركة بطاقة VIP كصورة PNG
-    private fun shareVipCard(
-        name: String,
-        phone: String,
-        code: String,
-        stamps: Int
-    ) {
+    // مشاركة بطاقة PNG
+    private fun shareVipCard(id: Long) {
+        val c = db.customer(id) ?: return
+
         try {
             val bitmap = createVipCard(
-                name = name,
-                phone = phone,
-                code = code,
-                stamps = stamps,
-                threshold = db.threshold()
+                c.name,
+                c.phone,
+                c.code,
+                c.stamps,
+                db.threshold()
             )
 
             val directory = File(cacheDir, "somar_vip")
@@ -387,22 +614,18 @@ class MainActivity : Activity() {
                 throw IllegalStateException("تعذر إنشاء مجلد البطاقة")
             }
 
-            val safeCode = code.replace(
+            val safeCode = c.code.replace(
                 Regex("[^A-Za-z0-9_-]"),
                 "_"
             )
 
-            val file = File(
-                directory,
-                "VIP_$safeCode.png"
-            )
+            val file = File(directory, "VIP_$safeCode.png")
 
             FileOutputStream(file).use { output ->
-                bitmap.compress(
-                    Bitmap.CompressFormat.PNG,
-                    100,
-                    output
-                )
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                    throw IllegalStateException("تعذر حفظ صورة البطاقة")
+                }
+                output.flush()
             }
 
             bitmap.recycle()
@@ -415,47 +638,30 @@ class MainActivity : Activity() {
 
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
-
                 putExtra(Intent.EXTRA_STREAM, uri)
-
-                putExtra(
-                    Intent.EXTRA_SUBJECT,
-                    "SOMAR VIP"
-                )
-
+                putExtra(Intent.EXTRA_SUBJECT, "SOMAR VIP")
                 putExtra(
                     Intent.EXTRA_TEXT,
                     "بطاقة العضوية VIP - SOMAR GENTS SALON"
                 )
-
                 clipData = android.content.ClipData.newUri(
                     contentResolver,
                     "VIP Card",
                     uri
                 )
-
-                addFlags(
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
 
             startActivity(
-                Intent.createChooser(
-                    intent,
-                    "مشاركة بطاقة VIP"
-                )
+                Intent.createChooser(intent, "مشاركة بطاقة VIP")
             )
 
         } catch (e: Exception) {
-            toast(
-                "تعذرت مشاركة البطاقة: ${
-                    e.localizedMessage ?: "خطأ غير معروف"
-                }"
-            )
+            toast("تعذرت مشاركة البطاقة: ${e.localizedMessage}")
         }
     }
 
-    // إنشاء التصميم الأسود والذهبي
+    // رسم البطاقة الاحترافية
     private fun createVipCard(
         name: String,
         phone: String,
@@ -474,36 +680,24 @@ class MainActivity : Activity() {
         )
 
         val canvas = Canvas(bitmap)
-
-        val gold = Color.rgb(218, 175, 65)
-        val lightGold = Color.rgb(255, 224, 145)
-        val black = Color.rgb(12, 12, 14)
-        val white = Color.WHITE
-
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        // الخلفية
-        canvas.drawColor(black)
+        canvas.drawColor(Color.rgb(12, 12, 14))
 
-        // الإطار الخارجي
+        // إطار البطاقة
         paint.color = gold
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 9f
+        paint.strokeWidth = 8f
 
         canvas.drawRoundRect(
             RectF(15f, 15f, 1185f, 735f),
-            38f,
-            38f,
-            paint
+            35f, 35f, paint
         )
 
         paint.strokeWidth = 2f
-
         canvas.drawRoundRect(
-            RectF(29f, 29f, 1171f, 721f),
-            30f,
-            30f,
-            paint
+            RectF(30f, 30f, 1170f, 720f),
+            28f, 28f, paint
         )
 
         paint.style = Paint.Style.FILL
@@ -525,171 +719,81 @@ class MainActivity : Activity() {
         canvas.drawRect(520f, 105f, 680f, 119f, paint)
 
         // اسم الصالون
-        paint.color = gold
         paint.textAlign = Paint.Align.CENTER
-        paint.typeface = Typeface.create(
-            "serif",
-            Typeface.BOLD
-        )
-
+        paint.typeface = Typeface.create("serif", Typeface.BOLD)
+        paint.color = gold
         paint.textSize = 76f
-
-        canvas.drawText(
-            "SOMAR",
-            600f,
-            205f,
-            paint
-        )
+        canvas.drawText("SOMAR", 600f, 205f, paint)
 
         paint.textSize = 32f
+        canvas.drawText("GENTS SALON", 600f, 250f, paint)
 
-        canvas.drawText(
-            "GENTS SALON",
-            600f,
-            250f,
-            paint
-        )
-
-        // عنوان VIP
         paint.textSize = 54f
-
-        canvas.drawText(
-            "VIP",
-            600f,
-            320f,
-            paint
-        )
+        canvas.drawText("VIP", 600f, 320f, paint)
 
         paint.textSize = 25f
+        canvas.drawText("بطاقة عضوية مميزة", 600f, 360f, paint)
 
-        canvas.drawText(
-            "بطاقة عضوية مميزة",
-            600f,
-            360f,
-            paint
-        )
-
-        // QR حقيقي
-        val qrBitmap = qr(code, 360)
-
-        val qrRect = RectF(
-            90f,
-            275f,
-            450f,
-            635f
-        )
+        // QR
+        val qrBitmap = qr(code, 330)
 
         paint.color = white
-
         canvas.drawRoundRect(
-            qrRect,
-            18f,
-            18f,
-            paint
+            RectF(85f, 280f, 455f, 650f),
+            18f, 18f, paint
         )
 
         canvas.drawBitmap(
             qrBitmap,
             null,
-            RectF(108f, 293f, 432f, 617f),
+            RectF(105f, 300f, 435f, 630f),
             paint
         )
 
         qrBitmap.recycle()
 
         paint.color = gold
-        paint.textAlign = Paint.Align.CENTER
         paint.textSize = 25f
-        paint.typeface = Typeface.DEFAULT_BOLD
+        paint.textAlign = Paint.Align.CENTER
+        canvas.drawText("SCAN ME", 270f, 685f, paint)
 
-        canvas.drawText(
-            "SCAN ME",
-            270f,
-            675f,
-            paint
-        )
+        // الفاصل
+        paint.strokeWidth = 3f
+        canvas.drawLine(500f, 385f, 1120f, 385f, paint)
 
         // بيانات العميل
         paint.textAlign = Paint.Align.RIGHT
-        paint.typeface = Typeface.create(
-            "sans-serif",
-            Typeface.BOLD
-        )
-
+        paint.typeface = Typeface.DEFAULT_BOLD
         paint.textSize = 30f
         paint.color = gold
 
-        canvas.drawText(
+        val labels = arrayOf(
             "اسم العميل:",
-            1090f,
-            430f,
-            paint
-        )
-
-        canvas.drawText(
             "رقم الهاتف:",
-            1090f,
-            505f,
-            paint
-        )
-
-        canvas.drawText(
             "رقم العضوية:",
-            1090f,
-            580f,
-            paint
+            "الأختام:"
         )
 
-        canvas.drawText(
-            "الأختام:",
-            1090f,
-            655f,
-            paint
+        val values = arrayOf(
+            name.take(24),
+            phone.take(24),
+            code.take(24),
+            "$stamps / $threshold"
         )
+
+        val positions = floatArrayOf(440f, 515f, 590f, 665f)
+
+        for (i in labels.indices) {
+            canvas.drawText(labels[i], 1100f, positions[i], paint)
+        }
 
         paint.color = white
-        paint.textSize = 30f
         paint.typeface = Typeface.DEFAULT
+        paint.textSize = 29f
 
-        canvas.drawText(
-            name.take(24),
-            820f,
-            430f,
-            paint
-        )
-
-        canvas.drawText(
-            phone.take(24),
-            820f,
-            505f,
-            paint
-        )
-
-        canvas.drawText(
-            code.take(24),
-            820f,
-            580f,
-            paint
-        )
-
-        canvas.drawText(
-            "$stamps / $threshold",
-            820f,
-            655f,
-            paint
-        )
-
-        // الفاصل الذهبي
-        paint.color = gold
-        paint.strokeWidth = 3f
-
-        canvas.drawLine(
-            500f,
-            385f,
-            1120f,
-            385f,
-            paint
-        )
+        for (i in values.indices) {
+            canvas.drawText(values[i], 820f, positions[i], paint)
+        }
 
         // العبارة السفلية
         paint.textAlign = Paint.Align.CENTER
@@ -699,39 +803,35 @@ class MainActivity : Activity() {
         canvas.drawText(
             "YOUR LOYALTY - OUR PRIDE",
             800f,
-            700f,
+            705f,
             paint
         )
 
         return bitmap
     }
 
-    // ماسح QR من Google
+    // ماسح QR
     private fun scanQr() {
         val options = GmsBarcodeScannerOptions.Builder()
             .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
             .enableAutoZoom()
             .build()
 
-        val scanner = GmsBarcodeScanning.getClient(
-            this,
-            options
-        )
+        val scanner = GmsBarcodeScanning.getClient(this, options)
 
         scanner.startScan()
             .addOnSuccessListener { barcode: Barcode ->
-
                 val code = barcode.rawValue.orEmpty()
 
                 if (code.isBlank()) {
-                    toast("رمز QR فارغ أو غير صالح")
+                    toast("رمز QR غير صالح")
                     return@addOnSuccessListener
                 }
 
                 val c = db.findByCode(code)
 
                 if (c == null) {
-                    toast("لم يتم العثور على العميل لهذه البطاقة")
+                    toast("لم يتم العثور على العميل")
                 } else {
                     AlertDialog.Builder(this)
                         .setTitle(c.name)
@@ -740,9 +840,12 @@ class MainActivity : Activity() {
                         )
                         .setNegativeButton("إغلاق", null)
                         .setPositiveButton("تسجيل زيارة + ختم") { _, _ ->
-                            db.addStamp(c.id)
+                            if (db.addStamp(c.id) >= 0) {
+                                toast("تم تسجيل الزيارة وإضافة ختم")
+                            } else {
+                                toast("تعذر تسجيل الزيارة")
+                            }
                             showHome()
-                            toast("تم تسجيل الزيارة")
                         }
                         .show()
                 }
@@ -750,16 +853,11 @@ class MainActivity : Activity() {
             .addOnCanceledListener {
                 toast("تم إلغاء المسح")
             }
-            .addOnFailureListener { error ->
-                toast(
-                    "تعذر فتح الماسح: ${
-                        error.localizedMessage ?: "خطأ غير معروف"
-                    }"
-                )
+            .addOnFailureListener {
+                toast("تعذر فتح الماسح: ${it.localizedMessage}")
             }
     }
 
-    // إعدادات المكافآت
     private fun settings() {
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
@@ -772,7 +870,6 @@ class MainActivity : Activity() {
             .setView(input)
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("حفظ") { _, _ ->
-
                 val n = input.text.toString().toIntOrNull()
 
                 if (n == null || n !in 1..100) {
@@ -786,12 +883,7 @@ class MainActivity : Activity() {
             .show()
     }
 
-    // إنشاء QR
-    private fun qr(
-        value: String,
-        size: Int
-    ): Bitmap {
-
+    private fun qr(value: String, size: Int): Bitmap {
         val matrix = QRCodeWriter().encode(
             value,
             BarcodeFormat.QR_CODE,
@@ -804,11 +896,7 @@ class MainActivity : Activity() {
         for (y in 0 until size) {
             for (x in 0 until size) {
                 pixels[y * size + x] =
-                    if (matrix[x, y]) {
-                        Color.BLACK
-                    } else {
-                        Color.WHITE
-                    }
+                    if (matrix[x, y]) Color.BLACK else Color.WHITE
             }
         }
 
@@ -820,91 +908,47 @@ class MainActivity : Activity() {
         )
     }
 
-    // نموذج الإدخال
     private fun form(vararg views: View) =
         LinearLayout(this).apply {
-
             orientation = LinearLayout.VERTICAL
-
-            setPadding(
-                dp(20),
-                dp(8),
-                dp(20),
-                0
-            )
+            setPadding(dp(20), dp(8), dp(20), 0)
 
             views.forEach {
                 addView(
                     it,
-                    LinearLayout.LayoutParams(
-                        -1,
-                        dp(52)
-                    )
+                    LinearLayout.LayoutParams(-1, dp(52))
                 )
             }
         }
 
-    // زر رئيسي
-    private fun btn(
-        label: String,
-        action: () -> Unit
-    ) =
+    private fun btn(label: String, action: () -> Unit) =
         Button(this).apply {
-
             text = label
             textSize = 13f
             setTextColor(black)
             setBackgroundColor(gold)
-
-            setOnClickListener {
-                action()
-            }
+            setOnClickListener { action() }
         }
 
-    // زر صغير
-    private fun small(
-        label: String,
-        action: () -> Unit
-    ) =
+    private fun small(label: String, action: () -> Unit) =
         Button(this).apply {
-
             text = label
             textSize = 11f
             setTextColor(gold)
-            setBackgroundColor(
-                Color.rgb(55, 55, 58)
-            )
-
-            setOnClickListener {
-                action()
-            }
+            setBackgroundColor(Color.rgb(55, 55, 58))
+            setOnClickListener { action() }
         }
 
     private fun weight() =
-        LinearLayout.LayoutParams(
-            0,
-            dp(46),
-            1f
-        ).apply {
-            setMargins(
-                dp(2),
-                0,
-                dp(2),
-                0
-            )
+        LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+            setMargins(dp(2), 0, dp(2), 0)
         }
 
-    private fun dp(v: Int): Int {
-        return (
-            v * resources.displayMetrics.density
-        ).toInt()
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
     }
 
-    private fun toast(s: String) {
-        Toast.makeText(
-            this,
-            s,
-            Toast.LENGTH_LONG
-        ).show()
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 }
