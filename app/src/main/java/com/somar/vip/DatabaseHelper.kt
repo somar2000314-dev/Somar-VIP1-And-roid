@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.util.UUID
 
 class DatabaseHelper(context: Context) :
-    SQLiteOpenHelper(context, "somar_vip.db", null, 2) {
+    SQLiteOpenHelper(context, "somar_vip.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -34,10 +34,11 @@ class DatabaseHelper(context: Context) :
         )
 
         db.execSQL(
-            "INSERT INTO settings(key, value) VALUES('reward_threshold', '10')"
+            "INSERT INTO settings(key,value) VALUES('reward_threshold','10')"
         )
 
         createIndexes(db)
+        createHistoryTable(db)
     }
 
     override fun onUpgrade(
@@ -48,19 +49,43 @@ class DatabaseHelper(context: Context) :
         if (oldVersion < 2) {
             createIndexes(db)
         }
+
+        if (oldVersion < 3) {
+            createHistoryTable(db)
+        }
     }
 
     private fun createIndexes(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(name)"
         )
-
         db.execSQL(
             "CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone)"
         )
-
         db.execSQL(
             "CREATE INDEX IF NOT EXISTS idx_customers_code ON customers(code)"
+        )
+    }
+
+    private fun createHistoryTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS customer_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                customer_id INTEGER NOT NULL,
+                type TEXT NOT NULL,
+                note TEXT NOT NULL DEFAULT '',
+                stamp_change INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE INDEX IF NOT EXISTS idx_history_customer
+            ON customer_history(customer_id, created_at)
+            """.trimIndent()
         )
     }
 
@@ -73,8 +98,34 @@ class DatabaseHelper(context: Context) :
             phone = cursor.getString(cursor.getColumnIndexOrThrow("phone")),
             code = cursor.getString(cursor.getColumnIndexOrThrow("code")),
             stamps = cursor.getInt(cursor.getColumnIndexOrThrow("stamps")),
-            createdAt = cursor.getLong(cursor.getColumnIndexOrThrow("created_at"))
+            createdAt = cursor.getLong(
+                cursor.getColumnIndexOrThrow("created_at")
+            )
         )
+    }
+
+    private fun recordEvent(
+        db: SQLiteDatabase,
+        customerId: Long,
+        type: String,
+        note: String,
+        stampChange: Int
+    ) {
+        val values = ContentValues().apply {
+            put("customer_id", customerId)
+            put("type", type)
+            put("note", note)
+            put("stamp_change", stampChange)
+            put("created_at", System.currentTimeMillis())
+        }
+
+        db.insertOrThrow("customer_history", null, values)
+    }
+
+    private fun changedRows(db: SQLiteDatabase): Int {
+        return db.rawQuery("SELECT changes()", null).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
     }
 
     fun allCustomers(): List<Customer> {
@@ -122,12 +173,11 @@ class DatabaseHelper(context: Context) :
             put("phone", phone.trim())
             put(
                 "code",
-                "SOMAR-" +
-                    UUID.randomUUID()
-                        .toString()
-                        .replace("-", "")
-                        .take(12)
-                        .uppercase()
+                "SOMAR-" + UUID.randomUUID()
+                    .toString()
+                    .replace("-", "")
+                    .take(12)
+                    .uppercase()
             )
             put("stamps", 0)
             put("created_at", System.currentTimeMillis())
@@ -146,7 +196,6 @@ class DatabaseHelper(context: Context) :
         phone: String
     ): Boolean {
         val cleanName = name.trim()
-
         if (cleanName.isEmpty()) return false
 
         val values = ContentValues().apply {
@@ -163,113 +212,257 @@ class DatabaseHelper(context: Context) :
     }
 
     fun deleteCustomer(id: Long): Boolean {
-        return writableDatabase.delete(
-            "customers",
-            "id = ?",
-            arrayOf(id.toString())
-        ) > 0
+        val database = writableDatabase
+        database.beginTransaction()
+
+        return try {
+            database.delete(
+                "customer_history",
+                "customer_id = ?",
+                arrayOf(id.toString())
+            )
+
+            val deleted = database.delete(
+                "customers",
+                "id = ?",
+                arrayOf(id.toString())
+            ) > 0
+
+            database.setTransactionSuccessful()
+            deleted
+        } finally {
+            database.endTransaction()
+        }
     }
 
+    // إضافة ختم وتسجيل الزيارة في السجل.
     fun addStamp(id: Long): Int {
         val database = writableDatabase
+        database.beginTransaction()
 
-        database.execSQL(
-            "UPDATE customers SET stamps = stamps + 1 WHERE id = ?",
-            arrayOf(id)
-        )
+        return try {
+            database.execSQL(
+                "UPDATE customers SET stamps = stamps + 1 WHERE id = ?",
+                arrayOf(id)
+            )
 
-        return customer(id)?.stamps ?: 0
+            val changed = changedRows(database)
+
+            if (changed > 0) {
+                recordEvent(
+                    database,
+                    id,
+                    "VISIT",
+                    "تم تسجيل زيارة وإضافة ختم",
+                    1
+                )
+            }
+
+            val result = database.rawQuery(
+                "SELECT stamps FROM customers WHERE id = ?",
+                arrayOf(id.toString())
+            ).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getInt(0) else 0
+            }
+
+            database.setTransactionSuccessful()
+            result
+        } finally {
+            database.endTransaction()
+        }
     }
 
-    // حذف ختم واحد فقط، مع منع وصول الرصيد إلى رقم سالب.
+    // حذف ختم واحد وتسجيل العملية.
     fun removeOneStamp(id: Long): Boolean {
         val database = writableDatabase
+        database.beginTransaction()
 
-        database.execSQL(
-            """
-            UPDATE customers
-            SET stamps = stamps - 1
-            WHERE id = ? AND stamps > 0
-            """.trimIndent(),
-            arrayOf(id)
-        )
+        return try {
+            database.execSQL(
+                """
+                UPDATE customers
+                SET stamps = stamps - 1
+                WHERE id = ? AND stamps > 0
+                """.trimIndent(),
+                arrayOf(id)
+            )
 
-        return database.rawQuery(
-            "SELECT changes()",
-            null
-        ).use { cursor ->
-            cursor.moveToFirst() && cursor.getInt(0) > 0
+            val changed = changedRows(database)
+
+            if (changed > 0) {
+                recordEvent(
+                    database,
+                    id,
+                    "STAMP_REMOVED",
+                    "تم حذف ختم واحد",
+                    -1
+                )
+            }
+
+            database.setTransactionSuccessful()
+            changed > 0
+        } finally {
+            database.endTransaction()
         }
     }
 
-    // تصفير أختام عميل واحد.
+    // تصفير أختام عميل واحد وتسجيل العملية.
     fun clearStamps(id: Long): Boolean {
-        val values = ContentValues().apply {
-            put("stamps", 0)
-        }
+        val database = writableDatabase
+        database.beginTransaction()
 
-        return writableDatabase.update(
-            "customers",
-            values,
-            "id = ? AND stamps <> 0",
-            arrayOf(id.toString())
-        ) > 0
+        return try {
+            val oldStamps = database.rawQuery(
+                "SELECT stamps FROM customers WHERE id = ?",
+                arrayOf(id.toString())
+            ).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getInt(0) else 0
+            }
+
+            if (oldStamps <= 0) {
+                database.setTransactionSuccessful()
+                return false
+            }
+
+            database.execSQL(
+                "UPDATE customers SET stamps = 0 WHERE id = ?",
+                arrayOf(id)
+            )
+
+            recordEvent(
+                database,
+                id,
+                "STAMPS_CLEARED",
+                "تم تصفير جميع أختام العميل",
+                -oldStamps
+            )
+
+            database.setTransactionSuccessful()
+            true
+        } finally {
+            database.endTransaction()
+        }
     }
 
-    // تصفير أختام جميع العملاء.
+    // تصفير أختام جميع العملاء مع تسجيل كل عملية.
     fun clearAllStamps(): Int {
-        val values = ContentValues().apply {
-            put("stamps", 0)
-        }
+        val database = writableDatabase
+        database.beginTransaction()
 
-        return writableDatabase.update(
-            "customers",
-            values,
-            "stamps > 0",
-            null
-        )
+        return try {
+            val customers = mutableListOf<Pair<Long, Int>>()
+
+            database.rawQuery(
+                "SELECT id, stamps FROM customers WHERE stamps > 0",
+                null
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    customers.add(
+                        cursor.getLong(0) to cursor.getInt(1)
+                    )
+                }
+            }
+
+            customers.forEach { (id, stamps) ->
+                recordEvent(
+                    database,
+                    id,
+                    "STAMPS_CLEARED",
+                    "تم تصفير الأختام",
+                    -stamps
+                )
+            }
+
+            database.execSQL(
+                "UPDATE customers SET stamps = 0 WHERE stamps > 0"
+            )
+
+            database.setTransactionSuccessful()
+            customers.size
+        } finally {
+            database.endTransaction()
+        }
     }
 
-    // استبدال المكافأة وخصم عدد الأختام المطلوب فقط.
+    // استبدال المكافأة وتسجيل العملية.
     fun redeem(id: Long, threshold: Int): Boolean {
         if (threshold !in 1..100) return false
 
         val database = writableDatabase
+        database.beginTransaction()
 
-        database.execSQL(
-            """
-            UPDATE customers
-            SET stamps = stamps - ?
-            WHERE id = ? AND stamps >= ?
-            """.trimIndent(),
-            arrayOf(threshold, id, threshold)
-        )
+        return try {
+            database.execSQL(
+                """
+                UPDATE customers
+                SET stamps = stamps - ?
+                WHERE id = ? AND stamps >= ?
+                """.trimIndent(),
+                arrayOf(threshold, id, threshold)
+            )
 
-        return database.rawQuery(
-            "SELECT changes()",
-            null
-        ).use { cursor ->
-            cursor.moveToFirst() && cursor.getInt(0) > 0
+            val changed = changedRows(database)
+
+            if (changed > 0) {
+                recordEvent(
+                    database,
+                    id,
+                    "REWARD_REDEEMED",
+                    "تم استبدال المكافأة",
+                    -threshold
+                )
+            }
+
+            database.setTransactionSuccessful()
+            changed > 0
+        } finally {
+            database.endTransaction()
         }
     }
 
-    // عدد الأختام المطلوب للحصول على المكافأة.
+    // قراءة سجل زيارات ومكافآت العميل.
+    fun history(id: Long): List<HistoryEvent> {
+        val events = mutableListOf<HistoryEvent>()
+
+        readableDatabase.rawQuery(
+            """
+            SELECT id, customer_id, type, note, stamp_change, created_at
+            FROM customer_history
+            WHERE customer_id = ?
+            ORDER BY created_at DESC, id DESC
+            """.trimIndent(),
+            arrayOf(id.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                events.add(
+                    HistoryEvent(
+                        id = cursor.getLong(0),
+                        customerId = cursor.getLong(1),
+                        type = cursor.getString(2),
+                        note = cursor.getString(3),
+                        stampChange = cursor.getInt(4),
+                        createdAt = cursor.getLong(5)
+                    )
+                )
+            }
+        }
+
+        return events
+    }
+
     fun threshold(): Int {
         return readableDatabase.rawQuery(
             "SELECT value FROM settings WHERE key = 'reward_threshold'",
             null
         ).use { cursor ->
             if (cursor.moveToFirst()) {
-                cursor.getString(0)
-                    .toIntOrNull()
-                    ?.coerceIn(1, 100) ?: 10
+                cursor.getString(0).toIntOrNull()?.coerceIn(1, 100) ?: 10
             } else {
                 10
             }
         }
     }
 
-    // حفظ عدد الأختام المطلوب للمكافأة.
     fun setThreshold(n: Int) {
         val values = ContentValues().apply {
             put("key", "reward_threshold")
