@@ -1,0 +1,11 @@
+
+package com.somar.vip
+
+data class HistoryEvent(
+    val id: Long,
+    val customerId: Long,
+    val type: String,
+    val note: String,
+    val stampChange: Int,
+    val createdAt: Long
+)
